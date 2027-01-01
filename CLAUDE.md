@@ -35,11 +35,12 @@ with numpy for the models.
    `since(name, t)`. Express short durations as a share of the gap between events.
 3. Keep the helper functions, the boot code and `window.READY` in `film.html`.
 4. 1920x1080, 60 fps. A loop of `duration` seconds has frames 0 to `fps * duration - 1`, and
-   `renderAt(duration)` equals `renderAt(0)`.
+   `renderAt(duration)` equals `renderAt(0)`. A film that plays once has `"loop": false` in
+   `timing.json`; then the sound must end in silence instead.
 5. Squash and stretch keep the volume: height `s` means width `1 / sqrt(s)`.
    Normal range 0.6 to 1.16.
 6. Sound: loudness -18 to -14 LUFS, peak at most -1 dBFS, every hit within one frame of its event.
-7. Event kinds are `pad` and `impact`. A new kind needs a function in `score.py`.
+7. Event kinds are `pad`, `impact`, `tick`, `step`, `heart`, `bell` and `chime`. A new kind needs a function in `score.py`.
 8. Look before you say it is good: make stills of the key poses and open them. Passing checks
    prove that the file is correct, not that the film is good.
 9. Never loosen a limit in `check.py` to make a film pass.

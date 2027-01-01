@@ -130,7 +130,7 @@ function arm(m, far) {
     fill(skin, () => { g.roundRect(-8, -18, 42, 36, 14); });
     for (let f = -1; f < 2; f++) line(c.far === skin ? c.skin : c.far, 2, [[22, f * 9], [33, f * 9]]);
   }
-  if (h.ring) { g.fillStyle = '#FFD25E'; g.fillRect(17, -20, 9, 16); }
+  if (h.ring && !w.glove) { g.fillStyle = '#FFD25E'; g.fillRect(h.ringAt ?? 17, -20, 9, 16); }
   g.restore();
 }
 function leg(m, far) {
@@ -171,7 +171,8 @@ function torso(m) {
 function man(o, parts = 'farArm farLeg nearLeg torso head nearArm') {
   const turn = p => [p[0] * Math.cos(o.lean) - p[1] * Math.sin(o.lean), p[0] * Math.sin(o.lean) + p[1] * Math.cos(o.lean)];
   const local = h => h && h.on ? { ...h, at: [(h.on[0] - o.at[0]) / o.size / o.dir, (h.on[1] - o.at[1]) / o.size] } : h;
-  const m = { lean: 0, ...o, sFar: turn([48, -182]), sNear: turn([-34, -182]), hFar: local(o.hFar), hNear: local(o.hNear) };
+  const foot = f => f && f.on ? [(f.on[0] - o.at[0]) / o.size / o.dir, (f.on[1] - o.at[1]) / o.size] : f;
+  const m = { lean: 0, ...o, fFar: foot(o.fFar), fNear: foot(o.fNear), sFar: turn([48, -182]), sNear: turn([-34, -182]), hFar: local(o.hFar), hNear: local(o.hNear) };
   g.save(); g.translate(...o.at); g.scale(o.size * o.dir, o.size);
   for (const p of parts.split(' ')) {
     if (p === 'farArm') arm(m, true); if (p === 'nearArm') arm(m, false);
@@ -196,17 +197,39 @@ const A = (wear, o) => ({ c: RED, wear: kit(RED)[wear], dir: 1, lean: 0, ...o })
 const B = (wear, o) => ({ c: BLUE, wear: kit(BLUE)[wear], dir: -1, lean: 0, ...o });
 function sky(stops) { const q = g.createLinearGradient(0, 0, 0, 1080); stops.forEach(([p, c]) => q.addColorStop(p, c)); g.fillStyle = q; g.fillRect(0, 0, 1920, 1080); }
 
+// --- time. Every moment is an event; short moves are measured in beats.
+const beat = () => 60 / T.bpm;
+const ago = (name, t, i = 0) => t - times(name)[i];                    // below 0: still to come
+const go = (name, t, beats, i = 0) => easeInOut(clamp(ago(name, t, i) / (beats * beat()))); // starts on the event
+const reach = (name, t, beats, i = 0) => easeInOut(clamp(1 + ago(name, t, i) / (beats * beat()))); // arrives on it
+const mix2 = (a, b, k) => [mix(a[0], b[0], k), mix(a[1], b[1], k)];
+const breathe = (t, k = 0) => Math.sin(TAU_ * (t / (4 * beat()) + k));
+const TAU_ = 2 * Math.PI;
+function cam(z, x = 960, y = 540, dx = 0, dy = 0) { g.setTransform(z, 0, 0, z, x - x * z + dx, y - y * z + dy); }
+function star(x, y, r, q = 0) { fill('#F4F8FF', () => poly([...Array(16)].map((_, k) => { const a = k * Math.PI / 8 + q, R = k % 2 ? r * .18 : k % 4 ? r * .55 : r; return [x + R * Math.cos(a), y + R * Math.sin(a)]; }))); }
+
 // --- 1. nose to nose
-function weighIn() {
+function weighIn(t, p) {
+  const near = reach('stare', t, 2.6), hit = ring(ago('stare', t), 3, 6), apart = 190 * (1 - near) - 9 * hit;
+  cam(mix(1, 1.09, easeInOut(p)), 960, 420);
   g.fillStyle = '#101B33'; g.fillRect(0, 0, 1920, 1080);
   for (let i = 0; i < 16; i++) { g.fillStyle = i % 2 ? '#14223F' : '#0D172C'; g.fillRect(i * 120, 0, 120, 1080); }
   fill('#1D3054', () => poly([[700, 0], [1220, 0], [1560, 1080], [360, 1080]]));
   g.fillStyle = '#E8DEC9'; g.textAlign = 'center'; g.font = '900 150px "Arial Black", "Liberation Sans", sans-serif'; g.fillText('WEIGH-IN', 960, 190);
-  const flash = (x, y, r) => { fill('rgba(220,235,255,.14)', () => disc(x, y, r * 1.6)); fill('#F4F8FF', () => poly([...Array(16)].map((_, k) => { const q = k * Math.PI / 8, R = k % 2 ? r * .18 : k % 4 ? r * .55 : r; return [x + R * Math.cos(q), y + R * Math.sin(q)]; }))); };
-  flash(190, 400, 120); flash(1745, 330, 150); flash(1640, 640, 70);
-  man(A('track', { at: [750, 1215], size: 2.5, hNear: { at: [-60, 40] }, hFar: { at: [40, 40] }, fNear: [-30, 340], fFar: [30, 340] }), 'torso head nearArm');
-  man(B('track', { at: [1170, 1215], size: 2.5, hNear: { at: [-60, 40] }, hFar: { at: [40, 40] }, fNear: [-30, 340], fFar: [30, 340] }), 'torso head nearArm');
-  for (let i = 0; i < 11; i++) { const x = 30 + i * 188 + 40 * rnd(i), y = 1030 + 34 * rnd(i + 40); fill('#070C18', () => { disc(x, y, 62); g.roundRect(x - 105, y + 40, 210, 160, 60); }); if (i % 3 === 1) fill('#070C18', () => { g.roundRect(x + 30, y - 120, 92, 62, 10); limb([x + 75, y + 90], 24, [x + 75, y - 70], 17); disc(x + 76, y - 90, 20); }); }
+  const spots = [[190, 400, 120], [1745, 330, 150], [1640, 620, 85], [270, 640, 100]];
+  spots.forEach(([x, y, r], i) => {
+    const q = ago('flash', t, i) / (1.1 * beat()); if (q < 0 || q > 1) return;
+    fill(`rgba(220,235,255,${.2 * (1 - q)})`, () => disc(x, y, r * (1.2 + .6 * easeOut(q)))); star(x, y, r * (1 - easeIn(q)), q * .3);
+  });
+  const walk = (1 - near) * Math.sin(t / beat() * Math.PI) * 9;
+  const o = k => ({ size: 2.5, lean: mix(-.03, .03, near), hNear: { at: [-60, 40] }, hFar: { at: [40, 40] }, face: { tilt: .05 * near + .012 * breathe(t, k) } });
+  man(A('track', { ...o(0), at: [750 - apart, 1215 + walk - 5 * breathe(t)] }), 'torso head nearArm');
+  man(B('track', { ...o(.4), at: [1170 + apart, 1215 - walk - 5 * breathe(t, .4)] }), 'torso head nearArm');
+  for (let i = 0; i < 11; i++) {
+    const x = 30 + i * 188 + 40 * rnd(i), y = 1040 + 34 * rnd(i + 40) + 9 * breathe(t * 2, rnd(i + 60)), up = 16 * breathe(t, rnd(i + 80));
+    fill('#070C18', () => { disc(x, y, 62); g.roundRect(x - 105, y + 40, 210, 200, 60); });
+    if (i % 3 === 1) fill('#070C18', () => { g.roundRect(x + 30, y - 120 + up, 92, 62, 10); limb([x + 75, y + 90], 24, [x + 75, y - 70 + up], 17); disc(x + 76, y - 90 + up, 20); });
+  }
 }
 // --- the cage, cold or warm
 function cage(warm) {
@@ -219,56 +242,106 @@ function cage(warm) {
   for (const x of [150, 1770]) fill(warm ? '#2A2030' : '#0A1122', () => g.roundRect(x - 32, 80, 64, 850, 14));
   fill(warm ? '#C99C7C' : '#7F93B5', () => g.rect(0, 880, 1920, 200)); fill(warm ? '#B68769' : '#6C80A3', () => g.ellipse(960, 1000, 900, 74, 0, 0, TAU));
 }
-// --- 2. the punch
-function fight() {
+// --- 2. the punches. Each event says who throws it ("by").
+function fight(t, p) {
+  const hits = T.events.filter(e => e.name === 'punch'), b = beat();
+  const thrown = who => Math.max(0, ...hits.filter(h => h.by === who).map(h => { const d = (t - h.t) / b; return d < 0 ? easeIn(clamp(1 + d / .32)) : 1 - easeInOut(clamp((d - .08) / .6)); }));
+  const taken = who => hits.filter(h => h.by !== who).reduce((a, h) => a + h.gain * (t < h.t ? 0 : Math.exp(-9 * (t - h.t)) * Math.min(1, (t - h.t) * T.fps / 2)), 0);
+  const big = hits.reduce((a, h) => a + h.gain ** 3 * ring(t - h.t, 9, 11), 0);
+  cam(mix(1.03, 1.1, p), 960, 520, 12 * big, 7 * big);
   cage(false);
-  for (const [x, w] of [[720, 250], [1240, 220]]) fill('rgba(15,25,50,.45)', () => g.ellipse(x, 1012, w, 24, 0, 0, TAU));
-  man(B('fight', { at: [1225, 615], size: 1.1, lean: -.16, hNear: { at: [74, -232], side: 1 }, hFar: { at: [100, -262], side: 1 }, fNear: [-100, 335], fFar: [90, 338], face: { tilt: -.14 } }));
-  man(A('fight', { at: [735, 615], size: 1.1, lean: .2, hNear: { at: [70, -190], side: 1 }, hFar: { at: [292, -262], side: 1 }, fNear: [-120, 332], fFar: [110, 338], rNear: .25 }));
-  const hit = [1102, 318];
-  g.strokeStyle = '#FFF3D6'; g.lineWidth = 11;
-  for (let k = 0; k < 9; k++) { const q = k * Math.PI * 2 / 9 + .2, r = 62 + 14 * (k % 2); g.beginPath(); g.moveTo(hit[0] + r * Math.cos(q), hit[1] + r * Math.sin(q)); g.lineTo(hit[0] + (r + 42) * Math.cos(q), hit[1] + (r + 42) * Math.sin(q)); g.stroke(); }
+  const side = (who, x, d) => {
+    const hit = thrown(who), ow = taken(who), hop = Math.abs(Math.sin(Math.PI * t / b + (d > 0 ? 0 : .9))) * (1 - hit), at = [x + d * (14 * hit - 20 * ow), 619 - 9 * hop];
+    fill('rgba(15,25,50,.45)', () => g.ellipse(x - d * 8, 1012, 235, 24, 0, 0, TAU));
+    return { at, size: 1.1, lean: mix(.04, .2, hit) - .17 * ow, rNear: .25 * hit,
+      hNear: { at: [72 - 6 * ow, -196 - 34 * ow] }, hFar: { at: mix2([102 - 10 * ow, -240 - 20 * ow], [292, -262], hit) },
+      fNear: { on: [x - d * 128, 984] }, fFar: { on: [x + d * 112, 990] }, face: { tilt: .1 * hit - .2 * ow } };
+  };
+  const a = A('fight', side('red', 735, 1)), c = B('fight', side('blue', 1225, -1));
+  const redLast = hits.filter(h => h.t - b * .4 <= t).at(-1)?.by !== 'blue';
+  redLast ? (man(c), man(a)) : (man(a), man(c));
+  for (const h of hits) {
+    const q = (t - h.t) / (.5 * b); if (q < 0 || q > 1) continue;
+    const at = h.by === 'red' ? [1102, 322] : [862, 332]; g.strokeStyle = '#FFF3D6'; g.lineWidth = 12 * (1 - q) + 1;
+    for (let k = 0; k < 9; k++) { const n = k * TAU_ / 9 + .2, r0 = (52 + 60 * easeOut(q)) * (.6 + .5 * h.gain), r1 = r0 + 48 * (1 - q) * h.gain + 4; g.beginPath(); g.moveTo(at[0] + r0 * Math.cos(n), at[1] + r0 * Math.sin(n)); g.lineTo(at[0] + r1 * Math.cos(n), at[1] + r1 * Math.sin(n)); g.stroke(); }
+  }
 }
-// --- 3. the hug
-function hug() {
+// --- 3. gloves touch, then the hug
+function hug(t, p) {
+  const touch = reach('touch', t, .9), in_ = reach('hug', t, .85), squeeze = ring(ago('hug', t), 1.2, 3.2);
+  const pat = Math.sin(Math.PI * clamp(ago('hug', t, 1) / (.5 * beat()) + .5)) ** 2;
+  cam(mix(1, 1.07, easeInOut(p)), 960, 480);
   cage(true);
-  const a = A('fight', { at: [884, 810], size: 1.62, lean: .21, hNear: { on: [1098, 660], side: 1 }, hFar: { on: [1060, 700], side: 1 }, fNear: [-50, 345], fFar: [20, 345], face: { shut: true, soft: true, smile: true, tilt: -.12 } });
-  const b = B('fight', { at: [1036, 816], size: 1.62, lean: .21, hNear: { on: [822, 700], side: 1 }, hFar: { on: [850, 610], side: 1 }, fNear: [-50, 345], fFar: [20, 345], face: { shut: true, soft: true, smile: true, tilt: -.08 } });
-  man(b, 'farArm'); man(a, 'farLeg nearLeg torso head'); man(b, 'farLeg nearLeg torso head'); man(a, 'nearArm'); man(b, 'nearArm');
+  const face = k => ({ shut: k && in_ > .6, soft: true, smile: true, tilt: mix(.04, -.1, in_) });
+  const shy = ring(ago('touch', t), 5, 9) * 10, y = 812 - 6 * Math.sin(Math.PI * in_) + 3 * breathe(t);
+  const ax = mix(706, 884, in_) + 9 * squeeze, bx = mix(1214, 1036, in_) - 9 * squeeze, lean = mix(.03, .21, in_) + .03 * squeeze;
+  const a = A('fight', { at: [ax, y], size: 1.62, lean, face: face(1), fNear: [-50, 345], fFar: [20, 345],
+    hNear: { on: mix2(mix2([700, 800], [880 - shy, 575], touch), [1098 - 8 * squeeze, 660 + 16 * pat], in_), side: 1 }, hFar: { on: mix2([790, 830], [1060, 700], in_), side: 1 } });
+  const b = B('fight', { at: [bx, y + 6], size: 1.62, lean, face: face(1), fNear: [-50, 345], fFar: [20, 345],
+    hNear: { on: mix2(mix2([1220, 805], [1040 + shy, 575], touch), [822 + 8 * squeeze, 700 - 14 * pat], in_), side: 1 }, hFar: { on: mix2([1130, 830], [850, 610], in_), side: 1 } });
+  man(b, 'farArm'); man(a, 'farArm farLeg nearLeg torso head'); man(b, 'farLeg nearLeg torso head'); man(a, 'nearArm'); man(b, 'nearArm');
 }
-// --- 4. both look back
-function street() {
+// --- 4. they walk apart, and both look back
+function street(t, p) {
+  cam(mix(1.07, 1, easeInOut(p)), 960, 620);
   sky([[0, '#3B3560'], [.45, '#A4586B'], [.8, '#F0A06A'], [1, '#F0A06A']]);
-  for (let i = 0; i < 9; i++) { const h = 330 + 300 * rnd(i + 3), x = i * 224 - 40; if (i === 4) continue; fill('#2E2A4A', () => g.rect(x, 880 - h, 214, h)); for (let k = 0; k < 15; k++) if (rnd(i * 20 + k) > .45) fill('#F6C177', () => g.rect(x + 30 + k % 3 * 58, 910 - h + (k / 3 | 0) * 72, 30, 42)); }
+  for (let i = 0; i < 9; i++) { const h = 330 + 300 * rnd(i + 3), x = i * 224 - 40; if (i === 4) continue; fill('#2E2A4A', () => g.rect(x, 880 - h, 214, h)); for (let k = 0; k < 15; k++) if (rnd(i * 20 + k) > .45 && 910 - h + (k / 3 | 0) * 72 < 820) fill('#F6C177', () => g.rect(x + 30 + k % 3 * 58, 910 - h + (k / 3 | 0) * 72, 30, 42)); }
   fill('#4A3F5E', () => g.rect(0, 860, 1920, 220)); fill('#5D4E6C', () => g.rect(0, 860, 1920, 16));
   for (let i = 0; i < 6; i++) fill('#77657F', () => poly([[i * 360 + 40, 1040], [i * 360 + 200, 1040], [i * 360 + 190, 1054], [i * 360 + 25, 1054]]));
-  for (const x of [960]) { fill('rgba(255,216,150,.20)', () => poly([[x - 30, 250], [x + 30, 250], [x + 250, 900], [x - 250, 900]])); fill('#1F1C33', () => { g.rect(x - 8, 240, 16, 640); g.roundRect(x - 44, 216, 88, 28, 10); }); fill('#FFE1A0', () => g.ellipse(x, 246, 32, 12, 0, 0, TAU)); }
-  for (const x of [520, 1400]) fill('rgba(30,22,50,.5)', () => g.ellipse(x, 985, 190, 20, 0, 0, TAU));
-  const walk = { size: 1.08, look: -1, fNear: [-112, 322], fFar: [88, 340], rNear: .5, face: { soft: true, smile: true } };
-  man(A('street', { ...walk, at: [520, 605], dir: -1, hNear: { at: [-30, -20], side: 1 }, hFar: { at: [95, -10], side: 1 } }), 'farArm farLeg nearLeg torso bag head nearArm');
-  man(B('street', { ...walk, at: [1400, 605], dir: 1, hNear: { on: [1212, 318], side: -1, open: true }, hFar: { at: [95, -10], side: 1 } }), 'farArm farLeg nearLeg torso bag head nearArm');
+  fill('rgba(255,216,150,.20)', () => poly([[930, 250], [990, 250], [1210, 900], [710, 900]])); fill('#1F1C33', () => { g.rect(952, 240, 16, 640); g.roundRect(916, 216, 88, 28, 10); }); fill('#FFE1A0', () => g.ellipse(960, 246, 32, 12, 0, 0, TAU));
+  // the stride drives the feet, so a foot on the ground never slides
+  const start = times('scene')[3], stop = times('look')[0], q = clamp((t - start) / (stop - start)), gone = 1 - (1 - q) ** 1.6, S = 88, size = 1.08;
+  const foot = ph => { ph = ((ph % 1) + 1) % 1; if (ph < .5) return { at: [S - 4 * S * ph, 340 - 16 * clamp((ph - .36) / .14)], r: .5 * clamp((ph - .36) / .14) }; const k = (ph - .5) * 2; return { at: [mix(-S, S, easeInOut(k)), mix(324, 340, k) - 44 * Math.sin(Math.PI * k)], r: .5 * (1 - k) }; };
+  const nf = foot(gone - .5001), ff = foot(gone - .0001 + (q >= 1 ? .0001 : 0)), swing = Math.cos(TAU_ * gone), dip = 7 * Math.abs(Math.cos(TAU_ * gone));
+  const turn = d => { const k = clamp((ago('look', t) / beat() - d) / .45); return { look: (k < .5 ? 1 : -1) * mix(1, .62, Math.sin(Math.PI * k)), k: easeInOut(k) }; };
+  const ta = turn(0), tb = turn(.35), wave = easeInOut(clamp((ago('look', t) / beat() - .7) / .7)), wag = wave * Math.sin(TAU_ * 2.6 * ago('look', t));
+  const go_ = 380 * gone, body = (x, d, k) => ({ size, at: [x, 598 + dip + 2 * breathe(t, k)], dir: d, lean: .05 * (1 - q), fNear: nf.at, fFar: ff.at, rNear: nf.r, rFar: ff.r });
+  for (const x of [900 - go_, 1020 + go_]) fill('rgba(30,22,50,.5)', () => g.ellipse(x, 985, 180, 20, 0, 0, TAU));
+  const nod = .12 * Math.sin(Math.PI * clamp((ago('look', t, 1) / beat()) / .8)), parts = 'farArm farLeg nearLeg torso bag head nearArm';
+  const rest = [-30 + 46 * swing * (1 - q), -14], far = [60 - 46 * swing * (1 - q), -10];
+  man(A('street', { ...body(900 - go_, -1, 0), look: ta.look, face: { soft: true, smile: ta.k > .5, tilt: .1 * (1 - ta.k) + nod }, hNear: { at: rest }, hFar: { at: far } }), parts);
+  man(B('street', { ...body(1020 + go_, 1, .3), look: tb.look, face: { soft: true, smile: tb.k > .5, tilt: .1 * (1 - tb.k) }, hNear: { at: mix2(mix2(rest, [-230, -120], wave), mix2([-230, -120], [-172 + 20 * wag, -268 - 5 * Math.abs(wag)], wave), wave), side: mix(1, -1, wave), open: wave > .35 }, hFar: { at: far } }), parts);
 }
-// --- 5. the wedding
-function wedding() {
+// --- 5. rings, then the kiss
+function wedding(t, p) {
+  const kiss = reach('kiss', t, 1.8), cheer = go('kiss', t, .8), since_ = ago('kiss', t);
+  cam(mix(1, 1.1, easeInOut(p)), 960, 560);
   sky([[0, '#F2935C'], [.4, '#F9BC74'], [.72, '#FFE0A3'], [1, '#FFE0A3']]);
-  fill('#FFF0C4', () => disc(960, 560, 330)); fill('#FFF8E2', () => disc(960, 560, 250));
+  const glow = 14 * breathe(t / 2) + 40 * cheer; fill('#FFF0C4', () => disc(960, 560, 330 + glow)); fill('#FFF8E2', () => disc(960, 560, 250 + glow * .6));
   fill('#C77B5A', () => smooth([[-200, 900], [-100, 720], [300, 690], [700, 770], [1200, 760], [1600, 680], [2050, 720], [2200, 1000]]));
   fill('#8C5A4B', () => g.rect(0, 850, 1920, 230));
-  // the arch
   g.strokeStyle = '#7A4638'; g.lineWidth = 20; g.beginPath(); g.moveTo(480, 1080); g.lineTo(480, 480); g.arc(960, 480, 480, Math.PI, 0); g.lineTo(1440, 1080); g.stroke();
-  for (let i = 0; i < 58; i++) { const q = Math.PI * (1 + i / 57), r = 480 + 44 * (rnd(i) - .5), x = 960 + r * Math.cos(q), y = 480 + r * Math.sin(q); fill(['#F7E6D2', '#D9534A', '#6E8B5B', '#F3B9A0'][i % 4], () => disc(x, y, 20 + 16 * rnd(i + 70))); }
-  for (let i = 0; i < 10; i++) { const x = i < 5 ? 40 + i * 92 : 1510 + (i - 5) * 92, y = 850 + 30 * rnd(i + 8); fill('#5A3436', () => { disc(x, y, 40); g.roundRect(x - 62, y + 34, 124, 260, 44); }); }
-  const F = { shut: true, soft: true };
-  const a = A('suit', { at: [815, 1065], size: 1.95, lean: .06, hNear: { on: [918, 905], side: 1, ring: true }, hFar: { on: [930, 930], side: 1 }, face: { ...F, tilt: .12 } });
-  const b = B('suit', { at: [1113, 1070], size: 1.95, lean: .06, hNear: { on: [1016, 925], side: 1, ring: true }, hFar: { on: [1000, 940], side: 1 }, face: { ...F, tilt: -.1 } });
+  for (let i = 0; i < 58; i++) { const q = Math.PI * (1 + i / 57), r = 480 + 44 * (rnd(i) - .5), x = 960 + r * Math.cos(q) + 3 * breathe(t, i * .09), y = 480 + r * Math.sin(q); fill(['#F7E6D2', '#D9534A', '#6E8B5B', '#F3B9A0'][i % 4], () => disc(x, y, 20 + 16 * rnd(i + 70))); }
+  for (let i = 0; i < 10; i++) {
+    const x = i < 5 ? 40 + i * 92 : 1510 + (i - 5) * 92, jump = cheer * 26 * Math.abs(Math.sin(Math.PI * (since_ / beat() + rnd(i + 20)))), y = 850 + 30 * rnd(i + 8) - jump;
+    fill('#5A3436', () => { disc(x, y, 40); g.roundRect(x - 62, y + 34, 124, 300, 44); });
+    if (i % 2) for (const d of [-1, 1]) fill('#5A3436', () => limb([x + d * 48, y + 70], 17, [x + d * 74, mix(y + 130, y - 62, cheer)], 13));
+  }
+  const has = i => ago('ring', t, i) >= 0, push = i => { const d = ago('ring', t, i) / beat(); return Math.exp(-((d / .45) ** 2)); };
+  const shut = kiss > .55, sway = 4 * breathe(t / 2), L = [918 + sway + 10 * push(1), 905 + 6 * push(1)], R_ = [1026 + sway - 10 * push(0), 925 - 6 * push(0)];
+  const a = A('suit', { at: [mix(752, 815, kiss) + sway * .5, 1065 + 3 * breathe(t)], size: 1.95, lean: mix(.0, .06, kiss), hNear: { on: L, side: 1, ring: has(0) }, hFar: { on: [L[0] + 12, L[1] + 25], side: 1 }, face: { shut, soft: true, smile: !shut, tilt: mix(.1 * Math.max(push(0), push(1)), .12, kiss) } });
+  const b = B('suit', { at: [mix(1176, 1113, kiss) + sway * .5, 1070 + 3 * breathe(t, .3)], size: 1.95, lean: mix(.0, .06, kiss), hNear: { on: R_, side: 1, ring: has(1), ringAt: 3 }, hFar: { on: [R_[0] - 16, R_[1] + 15], side: 1 }, face: { shut, soft: true, smile: !shut, tilt: mix(.12 * Math.max(push(0), push(1)), -.1, kiss) } });
   man(b, 'farArm torso head'); man(a, 'farArm torso head'); man(b, 'nearArm'); man(a, 'nearArm');
-  for (let i = 0; i < 46; i++) { const x = 1920 * rnd(i + 200), y = 1040 * rnd(i + 300); if (Math.abs(x - 960) < 210 && y > 380) continue; g.save(); g.translate(x, y); g.rotate(6 * rnd(i + 400)); fill(i % 3 ? '#FFF6EA' : '#F2A08E', () => g.ellipse(0, 0, 15, 8, 0, 0, TAU)); g.restore(); }
+  [L, R_].forEach((h, i) => { const q = ago('ring', t, i) / (1.2 * beat()); if (q > 0 && q < 1) { g.globalAlpha = 1 - easeIn(q); star(h[0] + (i ? -45 : 45), h[1] - 28, 70 * Math.sin(Math.PI * q ** .6), q); g.globalAlpha = 1; } });
+  for (let i = 0; i < 110; i++) {
+    const v = 250 + 190 * rnd(i + 300), y = -40 - 720 * rnd(i + 500) + v * since_, x = 1920 * rnd(i + 200) + 34 * Math.sin(since_ * 2 + i);
+    if (since_ < 0 || y < -40 || y > 1120) continue;
+    g.save(); g.translate(x, y); g.rotate(6 * rnd(i + 400) + since_ * (2 - 4 * rnd(i + 600))); g.scale(1, .45 + .55 * Math.abs(Math.cos(since_ * 3 + i)));
+    fill(i % 3 ? '#FFF6EA' : '#F2A08E', () => g.ellipse(0, 0, 16, 9, 0, 0, TAU)); g.restore();
+  }
 }
 const SCENES = [weighIn, fight, hug, street, wedding];
+const old = document.createElement('canvas'); old.width = 1920; old.height = 1080;
 window.renderAt = function (t) {
   t = clamp(t, 0, T.duration);
-  g.setTransform(1, 0, 0, 1, 0, 0); g.lineCap = g.lineJoin = 'round';
-  SCENES[times('scene').findLastIndex(s => s <= t)]();
+  const cuts = times('scene'), n = cuts.findLastIndex(c => c <= t + 1e-9), end = cuts[n + 1] ?? T.duration;
+  g.lineCap = g.lineJoin = 'round';
+  // the fight starts on a hard cut; every later scene melts in over one beat
+  const k = n > 1 ? clamp((t - cuts[n]) / beat()) : 1;
+  if (k < 1) { SCENES[n - 1](t, 1); old.getContext('2d').drawImage(cv, 0, 0); }
+  SCENES[n](t, (t - cuts[n]) / (end - cuts[n]));
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  if (k < 1) { g.globalAlpha = 1 - easeInOut(k); g.drawImage(old, 0, 0); g.globalAlpha = 1; }
 };
 
 // ---- boot: render.py drives time; opened by hand in a browser, it plays ------------------

@@ -33,7 +33,7 @@ def main():
     check('up to date', not stale, 'newer than its sources' if not stale else f'older than {stale}: render again')
     timing = json.loads((ROOT / 'timing.json').read_text())
     fps, duration = timing['fps'], timing['duration']
-    n = round(fps * duration)
+    n, loop = round(fps * duration), timing.get('loop', True)   # "loop": false = plays once
 
     # --- the contract in film.html
     code = re.sub(r'(?<!:)//.*', '', (ROOT / 'film.html').read_text())
@@ -43,7 +43,8 @@ def main():
         spots = [duration * k / 7 for k in range(7)]
         one, two = [grab(t) for t in spots], [grab(t) for t in reversed(spots)][::-1]
         check('same t, same picture', one == two, f'{len(spots)} times, drawn forwards and backwards')
-        check('picture loops', grab(0) == grab(duration), f'frame {n} equals frame 0, pixel for pixel')
+        if loop:
+            check('picture loops', grab(0) == grab(duration), f'frame {n} equals frame 0, pixel for pixel')
 
     # --- the picture in the file
     _, info = ffmpeg('-i', str(path))
@@ -55,7 +56,8 @@ def main():
     fr = np.frombuffer(raw, np.uint8).reshape(-1, SH, SW).astype(float)
     check('frame count', len(fr) == n, f'{len(fr)} of {n}')
     step = np.abs(np.roll(fr, -1, 0) - fr).mean((1, 2))     # the last one is the seam
-    check('seam', step[-1] <= 1.1 * step[:-1].max(), f'change {step[-1]:.2f}, biggest elsewhere {step[:-1].max():.2f}')
+    if loop:
+        check('seam', step[-1] <= 1.1 * step[:-1].max(), f'change {step[-1]:.2f}, biggest elsewhere {step[:-1].max():.2f}')
     flat = int((fr.std((1, 2)) < 2).sum())
     check('no empty frames', flat == 0, f'{flat} empty')
     print(f'      {"note":<22}{int((step < .02).sum())} frames nearly equal to the next one')
@@ -68,6 +70,9 @@ def main():
     au = au[:round(duration * SR)]
     peak = 20 * np.log10(np.abs(au).max() + 1e-12)
     check('peak', peak <= -1, f'{peak:.1f} dBFS, limit -1')
+    if not loop:
+        tail = 20 * np.log10(np.sqrt((au[-SR // 50:] ** 2).mean()) + 1e-12)
+        check('ends in silence', tail < -45, f'last 20 ms at {tail:.0f} dBFS, limit -45')
     _, log = ffmpeg('-stream_loop', '1', '-i', str(OUT / 'film.mp4'), '-vn', '-af', 'ebur128', '-f', 'null', '-')
     lufs = float(re.findall(r'I:\s+(-?[\d.]+) LUFS', log)[-1])
     check('loudness', -18 <= lufs <= -14, f'{lufs:.1f} LUFS, wanted -18 to -14')
