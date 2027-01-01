@@ -1,11 +1,11 @@
 {
-  "fps": 60, "bpm": 120, "duration": 4.0,
+  "fps": 60, "bpm": 120, "duration": 16.0,
   "events": [
-    {"t": 0.0, "kind": "pad",    "note": [53, 57, 60], "len": 2.0, "gain": 0.4},
-    {"t": 0.0, "kind": "impact", "note": 41, "pan": -0.5, "gain": 0.8, "name": "bounce"},
-    {"t": 1.0, "kind": "impact", "note": 41, "pan": 0.5,  "gain": 0.8, "name": "bounce"},
-    {"t": 2.0, "kind": "pad",    "note": [48, 52, 55], "len": 2.0, "gain": 0.4},
-    {"t": 2.0, "kind": "impact", "note": 41, "pan": -0.5, "gain": 0.8, "name": "bounce"},
-    {"t": 3.0, "kind": "impact", "note": 41, "pan": 0.5,  "gain": 0.8, "name": "bounce"}
+    {"t": 0.0,  "kind": "pad", "note": [38, 45, 53], "len": 3.0, "gain": 0.4, "name": "scene"},
+    {"t": 3.0,  "kind": "pad", "note": [34, 41, 50], "len": 3.0, "gain": 0.4, "name": "scene"},
+    {"t": 4.5,  "kind": "impact", "note": 38, "pan": 0.2, "gain": 0.9, "name": "punch"},
+    {"t": 6.0,  "kind": "pad", "note": [41, 48, 57], "len": 2.0, "gain": 0.4, "name": "scene"},
+    {"t": 8.0,  "kind": "pad", "note": [43, 50, 58], "len": 3.0, "gain": 0.4, "name": "scene"},
+    {"t": 11.0, "kind": "pad", "note": [41, 48, 57, 64], "len": 5.0, "gain": 0.4, "name": "scene"}
   ]
 }
