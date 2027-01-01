@@ -39,32 +39,81 @@ const times = name => T.events.filter(e => e.name === name).map(e => e.t);
 const since = (name, t) => Math.min(...times(name).map(e => (t - e + 2 * T.duration) % T.duration));
 
 // ---- the film: replace this part ---------------------------------------------------
+const GREEN = '#0F6E66', ORANGE = '#D97757', CREAM = '#F6E9CF', DARK = '#2A1E1A';
+const R = 260;                                  // hero radius: 520 px = 27% of the frame width
+const LEFT = 480, RIGHT = 1440;                 // the two landing spots
+const LINE = 930, THICK = 34, PRESS = 45;       // string centre, its thickness, how deep he pushes it
+const LOW = LINE - THICK / 2 + PRESS, RISE = 390;   // his lowest point, and how high he jumps from it
+
+// The flight around t: which landing it left, where it goes, p = 0..1 along the way.
+function flight(t) {
+  const hits = times('bounce'), n = hits.length;
+  const i = (hits.findLastIndex(h => h <= t) + n) % n, s = since('bounce', t);
+  const gap = (hits[(i + 1) % n] - hits[i] + T.duration) % T.duration || T.duration;
+  return { s, gap, p: s / gap, x0: i % 2 ? RIGHT : LEFT, x1: i % 2 ? LEFT : RIGHT };
+}
+// All of the hero's pose comes from here.
+function pose(f) {
+  const { p, x0, x1 } = f, v = Math.abs(1 - 2 * p);
+  // 1 on the hit, 0 in the air: fast on the way in, slower on the way out
+  const hit = Math.exp(-((p / .055) ** 2)) + Math.exp(-(((1 - p) / .03) ** 2));
+  const st = mix(1 + .16 * Math.min(1, v / .85) ** 3, .6, Math.min(1, hit));
+  const a = R / Math.sqrt(st), b = R * st;      // volume kept: a * a * b never changes
+  const tilt = (x1 > x0 ? 1 : -1) * (.5 - p) * .5 * (1 - Math.min(1, hit));
+  const foot = LOW - RISE * 4 * p * (1 - p);    // the parabola is his lowest point
+  const ext = Math.hypot(a * Math.sin(tilt), b * Math.cos(tilt));
+  return { x: mix(x0, x1, p), foot, y: foot - ext, a, b, tilt };
+}
+// How far the string is pushed down at X: ringing where he left, pressed where he lands.
+function dip(X, f, h) {
+  const bump = c => Math.exp(-(((X - c) / 270) ** 2));
+  const rung = PRESS * Math.exp(-6 * f.s) * Math.cos(2 * Math.PI * 4 * f.s);
+  const pressed = f.p > .5 ? Math.max(0, h.foot - (LINE - THICK / 2)) : 0;
+  const pinned = easeOut(clamp(Math.min(X - 90, 1830 - X) / 300));      // the ends never move
+  return (rung * bump(f.x0) + pressed * bump(f.x1)) * pinned;
+}
+function drawString(f, h) {
+  const path = new Path2D();
+  for (let X = 90; X <= 1830; X += 10) path.lineTo(X, LINE + dip(X, f, h));
+  g.lineWidth = THICK; g.strokeStyle = CREAM; g.stroke(path);
+  // contact shadow: lies on the string, wide and dark on contact, small and faint at the top
+  const up = clamp((LOW - h.foot) / RISE), w = mix(h.a * 1.05, 110, up), cx = h.x + 40 * up;
+  const sh = g.createLinearGradient(cx - w, 0, cx + w, 0), k = mix(.75, .35, up);
+  sh.addColorStop(0, 'rgba(132,92,66,0)'); sh.addColorStop(.3, `rgba(132,92,66,${k})`);
+  sh.addColorStop(.7, `rgba(132,92,66,${k})`); sh.addColorStop(1, 'rgba(132,92,66,0)');
+  g.strokeStyle = sh; g.stroke(path);
+}
+function drawHero(f, h) {
+  g.save(); g.translate(h.x, h.y); g.rotate(h.tilt); g.scale(h.a / R, h.b / R);
+  // one light, upper left of the frame: turn it back by the tilt so it does not move with him
+  const l = -Math.PI * .75 - h.tilt, lx = R * .5 * Math.cos(l), ly = R * .5 * Math.sin(l);
+  const body = g.createRadialGradient(lx, ly, 0, lx * .3, ly * .3, R * 1.2);
+  body.addColorStop(0, '#F0A283'); body.addColorStop(.45, ORANGE); body.addColorStop(1, '#A94C32');
+  g.fillStyle = body; g.beginPath(); g.arc(0, 0, R, 0, 7); g.fill();
+  // eyes: two spots on a ball that turns to the next landing. He turns just before he lands.
+  const aim = (from, to) => {
+    const dx = to - from, dy = LINE - h.y, d = Math.hypot(dx, dy);
+    return [dx / d, dy / d];
+  };
+  const now = aim(h.x, f.x1), next = aim(h.x, f.x0), k = easeInOut(prog(f.p, .86, 1));
+  const yaw = .62 * mix(now[0], next[0], k), pitch = -.2 + .5 * mix(now[1], next[1], k);
+  for (const side of [-1, 1]) {
+    const q = yaw + side * .3, ex = R * Math.sin(q) * Math.cos(pitch), ey = R * Math.sin(pitch);
+    // the eyes move with the body, but keep most of their own shape when he squashes
+    g.save(); g.translate(ex, ey); g.scale((R / h.a) ** .8, (R / h.b) ** .8);
+    g.fillStyle = DARK; g.beginPath();
+    g.ellipse(0, 0, 31 * Math.cos(q), 43 * Math.cos(pitch), 0, 0, 7); g.fill();
+    g.fillStyle = CREAM; g.beginPath(); g.arc(-10 * Math.cos(q), -16, 9, 0, 7); g.fill();
+    g.restore();
+  }
+  g.restore();
+}
 window.renderAt = function (t) {
   t = (t + T.duration) % T.duration;
-  const hits = times('bounce'), n = hits.length, s = since('bounce', t);
-  const i = hits.findLastIndex(h => h <= t), gap = T.duration / n, p = s / gap;
-  g.fillStyle = '#F4EFE6'; g.fillRect(0, 0, 1920, 1080);
+  const f = flight(t), h = pose(f);
+  g.fillStyle = GREEN; g.fillRect(0, 0, 1920, 1080);
   g.lineCap = g.lineJoin = 'round';
-  // the ball: x is linear, y is a parabola, squash comes from speed and from the hit
-  const x0 = i % 2 ? 1360 : 560, x1 = i % 2 ? 560 : 1360, x = mix(x0, x1, p);
-  const y = 800 - 520 * 4 * p * (1 - p), v = Math.abs(1 - 2 * p);
-  // the ground is a string: it dips where the ball lands and rings
-  g.strokeStyle = '#D97757'; g.lineWidth = 30; g.beginPath();
-  for (let X = 260; X <= 1660; X += 10)
-    g.lineTo(X, 875 + 70 * ring(s, 4, 7) * Math.exp(-(((X - x0) / 170) ** 2)));
-  g.stroke();
-  const st = 1 + .16 * v ** 3 - .45 * Math.exp(-s * 28) - .3 * Math.exp(-(gap - s) * 60);
-  g.save(); g.translate(x, y); g.rotate((x1 > x0 ? 1 : -1) * (p - .5) * -.5);
-  g.fillStyle = '#2A2621'; g.beginPath(); g.ellipse(0, 60 - 60 * st, 60 / Math.sqrt(st), 60 * st, 0, 0, 7);
-  g.fill(); g.restore();
-  // four sparks per hit: seeded, so they are the same in every render
-  g.strokeStyle = '#2A2621'; g.lineWidth = 9;
-  for (let k = 0; k < 4 && s < .3; k++) {
-    const a = -Math.PI * (.12 + .76 * (k + .6 * rnd(i * 4 + k)) / 4), q = s / .3;
-    const r0 = 90 + 110 * easeOut(q), r1 = r0 + 46 * (1 - q);
-    g.beginPath(); g.moveTo(x0 + r0 * Math.cos(a), 850 + r0 * Math.sin(a));
-    g.lineTo(x0 + r1 * Math.cos(a), 850 + r1 * Math.sin(a)); g.stroke();
-  }
+  drawString(f, h); drawHero(f, h);
 };
 
 // ---- boot: render.py drives time; opened by hand in a browser, it plays ------------------
